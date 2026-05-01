@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Piano Hand</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body { background: #000; overflow: hidden; width: 100vw; height: 100vh; }
+
+    #bg-canvas {
+      position: absolute; inset: 0;
+      width: 100%; height: 100%;
+    }
+
+    #bottom-fade {
+      position: absolute; bottom: 0; left: 0; right: 0; height: 200px;
+      background: linear-gradient(to top, rgba(0,0,0,0.48), transparent);
+      pointer-events: none;
+    }
+
+    #piano {
+      position: absolute;
+      bottom: 24px; left: 24px; right: 24px;
+      display: flex;
+      align-items: flex-end;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    .key {
+      flex: 1;
+      height: 3.4rem;
+      border-radius: 14px;
+      transition: height 0.09s cubic-bezier(0.25, 0.8, 0.25, 1);
+      will-change: height;
+    }
+    .key.pressed { height: 2rem; }
+
+    .key-0 { background: #e63e1e; }
+    .key-1 { background: #f5c518; }
+    .key-2 { background: #f4a7d0; }
+    .key-3 { background: #a08060; }
+    .key-4 { background: #7ee8f0; }
+    .key-5 { background: #2c4fd4; }
+    .key-6 { background: #c8d826; }
+
+    #status {
+      position: absolute; top: 16px; left: 50%; transform: translateX(-50%);
+      color: #fff; background: rgba(0,0,0,0.55);
+      backdrop-filter: blur(10px);
+      padding: 8px 22px; border-radius: 999px;
+      font: 13px/1.5 'Segoe UI', system-ui, sans-serif;
+      pointer-events: none; white-space: nowrap;
+      transition: opacity 0.5s;
+    }
+    #status.hide { opacity: 0; }
+
+  </style>
+</head>
+<body>
+  <canvas id="bg-canvas"></canvas>
+  <div id="bottom-fade"></div>
+  <div id="piano"></div>
+  <div id="status">로딩 중…</div>
+
+  <script type="module">
+    import { HandLandmarker, FilesetResolver }
+      from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/vision_bundle.mjs";
+
+    /* ── Notes ─────────────────────────────────────────────────────── */
+    const NOTES = [
+      { name: '도', freq: 261.63 },
+      { name: '레', freq: 293.66 },
+      { name: '미', freq: 329.63 },
+      { name: '파', freq: 349.23 },
+      { name: '솔', freq: 392.00 },
+      { name: '라', freq: 440.00 },
+      { name: '시', freq: 493.88 },
+    ];
+
+    /* ── Build piano keys ───────────────────────────────────────────── */
+    const pianoEl = document.getElementById('piano');
+    NOTES.forEach((n, i) => {
+      const el = document.createElement('div');
+      el.className = `key key-${i}`;
+      pianoEl.appendChild(el);
+    });
+    const keyEls = [...document.querySelectorAll('.key')];
+
+    /* ── Audio ──────────────────────────────────────────────────────── */
+    let ac = null;
+    const ensureAC = () => {
+      if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+      if (ac.state === 'suspended') ac.resume();
+    };
+
+    function playNote(freq) {
+      ensureAC();
+      const t = ac.currentTime;
+      [
+        [1,   'triangle', 0.52, 1.8],
+        [2,   'sine',     0.26, 0.9],
+        [3,   'sine',     0.10, 0.5],
+        [4,   'sine',     0.04, 0.3],
+      ].forEach(([m, type, vol, dur]) => {
+        const osc = ac.createOscillator();
+        const g   = ac.createGain();
+        osc.type  = type;
+        osc.frequency.value = freq * m;
+        osc.connect(g);
+        g.connect(ac.destination);
+        g.gain.setValueAtTime(vol, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        osc.start(t);
+        osc.stop(t + dur);
+      });
+    }
+
+    /* ── Key press state ────────────────────────────────────────────── */
+    const cnt   = new Array(7).fill(0); // active finger count per key
+    const fkMap = {};                   // fingerID → keyIdx (-1 = none)
+
+    const pressKey = ki => {
+      if (cnt[ki]++ === 0) {
+        keyEls[ki].classList.add('pressed');
+        playNote(NOTES[ki].freq);
+      }
+    };
+
+    const releaseKey = ki => {
+      if (ki < 0) return;
+      if (--cnt[ki] <= 0) {
+        cnt[ki] = 0;
+        keyEls[ki].classList.remove('pressed');
+      }
+    };
+
+    /* ── Canvas ─────────────────────────────────────────────────────── */
+    const canvas = document.getElementById('bg-canvas');
+    const c2d    = canvas.getContext('2d');
+    const status = document.getElementById('status');
+
+    const resize = () => { canvas.width = innerWidth; canvas.height = innerHeight; };
+    window.addEventListener('resize', resize);
+    resize();
+
+    /* ── Fingertip landmark indices ─────────────────────────────────── */
+    const TIPS = [4, 8, 12, 16, 20];
+
+    let hlm, video, lastT = -1;
+
+    /* ── Render / detect loop ───────────────────────────────────────── */
+    function loop() {
+      requestAnimationFrame(loop);
+      if (!video || video.readyState < 2) return;
+
+      const W = canvas.width;
+      const H = canvas.height;
+
+      /* draw mirrored webcam frame */
+      c2d.save();
+      c2d.translate(W, 0);
+      c2d.scale(-1, 1);
+      c2d.drawImage(video, 0, 0, W, H);
+      c2d.restore();
+
+      /* skip duplicate frames */
+      if (video.currentTime === lastT) return;
+      lastT = video.currentTime;
+
+      const res     = hlm.detectForVideo(video, performance.now());
+      const rects   = keyEls.map(el => el.getBoundingClientRect());
+      const seenIds = new Set();
+
+      (res.landmarks ?? []).forEach((lms, hi) => {
+        TIPS.forEach((ti, fi) => {
+          const lm  = lms[ti];
+          const id  = `${hi}_${fi}`;
+          seenIds.add(id);
+
+          /* landmark → screen (mirror x) */
+          const sx = (1 - lm.x) * W;
+          const sy = lm.y * H;
+
+          /* draw fingertip dot */
+          c2d.beginPath();
+          c2d.arc(sx, sy, 13, 0, Math.PI * 2);
+          c2d.fillStyle   = 'rgba(255, 228, 48, 0.85)';
+          c2d.fill();
+          c2d.strokeStyle = '#fff';
+          c2d.lineWidth   = 2.5;
+          c2d.stroke();
+
+          /* collision detection */
+          let nk = -1;
+          for (let k = 0; k < rects.length; k++) {
+            const r = rects[k];
+            if (sx >= r.left && sx <= r.right && sy >= r.top && sy <= r.bottom) {
+              nk = k;
+              break;
+            }
+          }
+
+          const pk = fkMap[id] ?? -1;
+          if (nk !== pk) {
+            releaseKey(pk);
+            if (nk >= 0) pressKey(nk);
+            fkMap[id] = nk;
+          }
+        });
+      });
+
+      /* clean up fingers that left the frame */
+      for (const id of Object.keys(fkMap)) {
+        if (!seenIds.has(id)) {
+          releaseKey(fkMap[id]);
+          delete fkMap[id];
+        }
+      }
+    }
+
+    /* ── Initialise ─────────────────────────────────────────────────── */
+    async function init() {
+      status.textContent = 'MediaPipe 초기화 중…';
+
+      const fs = await FilesetResolver.forVisionTasks(
+        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm"
+      );
+
+      hlm = await HandLandmarker.createFromOptions(fs, {
+        baseOptions: {
+          modelAssetPath:
+            "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+          delegate: "GPU"
+        },
+        runningMode: "VIDEO",
+        numHands: 2
+      });
+
+      status.textContent = '카메라 연결 중…';
+
+      video = document.createElement('video');
+      Object.assign(video, { autoplay: true, playsInline: true, muted: true });
+      video.srcObject = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }
+      });
+      await new Promise(r => (video.onloadeddata = r));
+
+      status.textContent = '손가락을 건반에 가져다 대보세요!';
+      document.addEventListener('pointerdown', ensureAC, { once: true });
+
+      /* hide status after 4 s */
+      setTimeout(() => status.classList.add('hide'), 4000);
+
+      requestAnimationFrame(loop);
+    }
+
+    init().catch(e => {
+      status.textContent = `오류: ${e.message}`;
+      console.error(e);
+    });
+  </script>
+</body>
+</html>
