@@ -23,45 +23,56 @@
       z-index: 1;
     }
 
-    /* ── Particle layer ────────────────────────────────────────────── */
+    /* ── Particle layer ─────────────────────────────────────────────── */
     /*
-     * Sits flush above the piano keys.
-     * height: 75vh gives ample upward space; columns grow via column-reverse.
+     * Bottom is flush with the top of the piano keys (0px gap).
+     * Height = 75vh gives upward room; sub-cols grow via column-reverse.
      */
     #particle-layer {
       position: absolute;
-      bottom: calc(48px + 3.4rem);
+      /* align with pressed-key top edge (height: 2rem) → 0px gap when active */
+      bottom: calc(48px + 2rem);
       left: 48px; right: 48px;
-      height: 75vh;
+      /* extend all the way to the viewport top */
+      height: calc(100vh - 48px - 2rem);
       display: flex;
       gap: 10px;
       pointer-events: none;
       z-index: 2;
     }
 
-    .particle-col {
+    /* One container per piano key */
+    .particle-key {
       flex: 1;
-      display: flex;
-      flex-direction: column-reverse; /* first child = bottom; prepend → newest at bottom */
+      height: 100%;
+      display: flex;          /* 7 sub-cols side-by-side */
+      align-items: flex-end;  /* all sub-cols anchored at bottom */
       overflow: hidden;
       transition: opacity 0.4s ease-out;
     }
-    .particle-col.fading { opacity: 0; }
+    .particle-key.fading { opacity: 0; }
 
-    .particle-row {
-      display: grid;
-      grid-template-columns: repeat(7, 1fr);
-      flex-shrink: 0;
-      animation: rowIn 0.1s ease-out both;
+    /* One independent vertical column (1 of 7 per key) */
+    .sub-col {
+      flex: 1;
+      height: 100%;
+      display: flex;
+      flex-direction: column-reverse; /* prepend → newest cell at bottom */
+      overflow: hidden;
     }
 
-    @keyframes rowIn {
-      from { opacity: 0; transform: translateY(6px); }
+    .particle-cell {
+      flex-shrink: 0;
+      width: 100%;
+      aspect-ratio: 1;
+      animation: cellIn 0.1s ease-out both;
+    }
+    .particle-cell svg { width: 100%; height: 100%; display: block; }
+
+    @keyframes cellIn {
+      from { opacity: 0; transform: translateY(5px); }
       to   { opacity: 1; transform: translateY(0);   }
     }
-
-    .particle-cell { aspect-ratio: 1; }
-    .particle-cell img { width: 100%; height: 100%; display: block; }
 
     /* ── Piano ─────────────────────────────────────────────────────── */
     #piano {
@@ -109,14 +120,15 @@
   <video id="webcam" autoplay playsinline muted></video>
   <canvas id="bg-canvas"></canvas>
 
+  <!-- 7 key containers × 7 independent sub-columns each -->
   <div id="particle-layer">
-    <div class="particle-col" id="pcol-0"></div>
-    <div class="particle-col" id="pcol-1"></div>
-    <div class="particle-col" id="pcol-2"></div>
-    <div class="particle-col" id="pcol-3"></div>
-    <div class="particle-col" id="pcol-4"></div>
-    <div class="particle-col" id="pcol-5"></div>
-    <div class="particle-col" id="pcol-6"></div>
+    <div class="particle-key" id="pkey-0"><div class="sub-col"></div><div class="sub-col"></div><div class="sub-col"></div><div class="sub-col"></div><div class="sub-col"></div><div class="sub-col"></div><div class="sub-col"></div></div>
+    <div class="particle-key" id="pkey-1"><div class="sub-col"></div><div class="sub-col"></div><div class="sub-col"></div><div class="sub-col"></div><div class="sub-col"></div><div class="sub-col"></div><div class="sub-col"></div></div>
+    <div class="particle-key" id="pkey-2"><div class="sub-col"></div><div class="sub-col"></div><div class="sub-col"></div><div class="sub-col"></div><div class="sub-col"></div><div class="sub-col"></div><div class="sub-col"></div></div>
+    <div class="particle-key" id="pkey-3"><div class="sub-col"></div><div class="sub-col"></div><div class="sub-col"></div><div class="sub-col"></div><div class="sub-col"></div><div class="sub-col"></div><div class="sub-col"></div></div>
+    <div class="particle-key" id="pkey-4"><div class="sub-col"></div><div class="sub-col"></div><div class="sub-col"></div><div class="sub-col"></div><div class="sub-col"></div><div class="sub-col"></div><div class="sub-col"></div></div>
+    <div class="particle-key" id="pkey-5"><div class="sub-col"></div><div class="sub-col"></div><div class="sub-col"></div><div class="sub-col"></div><div class="sub-col"></div><div class="sub-col"></div><div class="sub-col"></div></div>
+    <div class="particle-key" id="pkey-6"><div class="sub-col"></div><div class="sub-col"></div><div class="sub-col"></div><div class="sub-col"></div><div class="sub-col"></div><div class="sub-col"></div><div class="sub-col"></div></div>
   </div>
 
   <div id="piano"></div>
@@ -125,6 +137,18 @@
   <script type="module">
     import { HandLandmarker, FilesetResolver }
       from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/vision_bundle.mjs";
+
+    /* ── Inline SVG templates ───────────────────────────────────────── */
+    const SVG_TEMPLATES = [
+      /* 1 */ `<svg width="137" height="137" viewBox="0 0 137 137" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M81 0C96.464 0 109 12.536 109 28L109.723 28.0088C124.853 28.3921 137 40.7776 137 56V81C137 96.2224 124.853 108.608 109.723 108.991L109 109C109 124.464 96.464 137 81 137H56C40.536 137 28 124.464 28 109L27.2773 108.991C12.1474 108.608 2.63166e-06 96.2224 0 81V56C6.65391e-07 40.7776 12.1474 28.3921 27.2773 28.0088L28 28C28 12.536 40.536 1.12746e-07 56 0H81Z" fill="#686868"/></svg>`,
+      /* 2 */ `<svg width="137" height="137" viewBox="0 0 137 137" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M81 0C96.464 0 109 12.536 109 28L109.723 28.0088C124.853 28.3921 137 40.7776 137 56V81C137 96.2224 124.853 108.608 109.723 108.991L109 109C109 124.464 96.464 137 81 137H56C40.536 137 28 124.464 28 109L27.2773 108.991C12.1474 108.608 2.63166e-06 96.2224 0 81V56C6.65391e-07 40.7776 12.1474 28.3921 27.2773 28.0088L28 28C28 12.536 40.536 1.12746e-07 56 0H81ZM69 55C61.268 55 55 61.268 55 69C55 76.732 61.268 83 69 83C76.732 83 83 76.732 83 69C83 61.268 76.732 55 69 55Z" fill="#686868"/></svg>`,
+      /* 3 */ `<svg width="137" height="137" viewBox="0 0 137 137" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M81 0C96.464 0 109 12.536 109 28L109.723 28.0088C124.853 28.3921 137 40.7776 137 56V81C137 96.2224 124.853 108.608 109.723 108.991L109 109C109 124.464 96.464 137 81 137H56C40.536 137 28 124.464 28 109L27.2773 108.991C12.1474 108.608 2.63166e-06 96.2224 0 81V56C6.65391e-07 40.7776 12.1474 28.3921 27.2773 28.0088L28 28C28 12.536 40.536 1.12746e-07 56 0H81ZM69 41C53.536 41 41 53.536 41 69C41 84.464 53.536 97 69 97C84.464 97 97 84.464 97 69C97 53.536 84.464 41 69 41Z" fill="#686868"/></svg>`,
+      /* 4 */ `<svg width="137" height="137" viewBox="0 0 137 137" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M81 0C96.464 0 109 12.536 109 28L109.723 28.0088C124.853 28.3921 137 40.7776 137 56V81C137 96.2224 124.853 108.608 109.723 108.991L109 109C109 124.464 96.464 137 81 137H56C40.536 137 28 124.464 28 109L27.2773 108.991C12.1474 108.608 2.63166e-06 96.2224 0 81V56C6.65391e-07 40.7776 12.1474 28.3921 27.2773 28.0088L28 28C28 12.536 40.536 1.12746e-07 56 0H81ZM68 42C52.536 42 40 54.536 40 70C40 85.464 52.536 98 68 98C83.464 98 96 85.464 96 70C96 54.536 83.464 42 68 42ZM68 57C75.1797 57 81 62.8203 81 70C81 77.1797 75.1797 83 68 83C60.8203 83 55 77.1797 55 70C55 62.8203 60.8203 57 68 57Z" fill="#686868"/></svg>`,
+      /* 5 */ `<svg width="137" height="137" viewBox="0 0 137 137" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M81 0C96.464 0 109 12.536 109 28L109.723 28.0088C124.853 28.3921 137 40.7776 137 56V81C137 96.2224 124.853 108.608 109.723 108.991L109 109C109 124.464 96.464 137 81 137H56C40.536 137 28 124.464 28 109L27.2773 108.991C12.1474 108.608 2.63166e-06 96.2224 0 81V56C6.65391e-07 40.7776 12.1474 28.3921 27.2773 28.0088L28 28C28 12.536 40.536 1.12746e-07 56 0H81ZM69 26C45.2518 26 26 45.2518 26 69C26 92.7482 45.2518 112 69 112C92.7482 112 112 92.7482 112 69C112 45.2518 92.7482 26 69 26ZM68.5 39C84.7924 39 98 52.2076 98 68.5C98 84.7924 84.7924 98 68.5 98C52.2076 98 39 84.7924 39 68.5C39 52.2076 52.2076 39 68.5 39Z" fill="#686868"/></svg>`,
+      /* 6 */ `<svg width="137" height="137" viewBox="0 0 137 137" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M81 0C96.464 0 109 12.536 109 28L109.723 28.0088C124.853 28.3921 137 40.7776 137 56V81C137 96.2224 124.853 108.608 109.723 108.991L109 109C109 124.464 96.464 137 81 137H56C40.536 137 28 124.464 28 109L27.2773 108.991C12.1474 108.608 2.63166e-06 96.2224 0 81V56C6.65391e-07 40.7776 12.1474 28.3921 27.2773 28.0088L28 28C28 12.536 40.536 1.12746e-07 56 0H81ZM69 28C46.3563 28 28 46.3563 28 69C28 91.6437 46.3563 110 69 110C91.6437 110 110 91.6437 110 69C110 46.3563 91.6437 28 69 28Z" fill="#686868"/></svg>`,
+      /* 7 */ `<svg width="137" height="137" viewBox="0 0 137 137" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M81 0C96.464 0 109 12.536 109 28L109.723 28.0088C124.853 28.3921 137 40.7776 137 56V81C137 96.2224 124.853 108.608 109.723 108.991L109 109C109 124.464 96.464 137 81 137H56C40.536 137 28 124.464 28 109L27.2773 108.991C12.1474 108.608 2.63166e-06 96.2224 0 81V56C6.65391e-07 40.7776 12.1474 28.3921 27.2773 28.0088L28 28C28 12.536 40.536 1.12746e-07 56 0H81ZM69 13C38.0721 13 13 38.0721 13 69C13 99.9279 38.0721 125 69 125C99.9279 125 125 99.9279 125 69C125 38.0721 99.9279 13 69 13ZM69 27C92.196 27 111 45.804 111 69C111 92.196 92.196 111 69 111C45.804 111 27 92.196 27 69C27 45.804 45.804 27 69 27Z" fill="#686868"/></svg>`,
+      /* 8 */ `<svg width="137" height="137" viewBox="0 0 137 137" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M81 0C96.464 0 109 12.536 109 28L109.723 28.0088C124.853 28.3921 137 40.7776 137 56V81C137 96.2224 124.853 108.608 109.723 108.991L109 109C109 124.464 96.464 137 81 137H56C40.536 137 28 124.464 28 109L27.2773 108.991C12.1474 108.608 2.63166e-06 96.2224 0 81V56C6.65391e-07 40.7776 12.1474 28.3921 27.2773 28.0088L28 28C28 12.536 40.536 1.12746e-07 56 0H81ZM69 18C40.8335 18 18 40.8335 18 69C18 97.1665 40.8335 120 69 120C97.1665 120 120 97.1665 120 69C120 40.8335 97.1665 18 69 18Z" fill="#686868"/></svg>`,
+    ];
 
     /* ── Notes & key colors ─────────────────────────────────────────── */
     const NOTES = [
@@ -136,6 +160,11 @@
       '#e63e1e', '#f5c518', '#f4a7d0',
       '#a08060', '#7ee8f0', '#2c4fd4', '#c8d826',
     ];
+
+    /* Pre-compute 7 × 8 colored SVG strings (no runtime replacement) */
+    const SVG_COLORED = KEY_COLORS.map(color =>
+      SVG_TEMPLATES.map(tpl => tpl.replace(/fill="#686868"/g, `fill="${color}"`))
+    );
 
     /* ── Build piano keys ───────────────────────────────────────────── */
     const pianoEl = document.getElementById('piano');
@@ -157,10 +186,10 @@
       ensureAC();
       const t = ac.currentTime;
       [
-        [1,   'triangle', 0.52, 1.8],
-        [2,   'sine',     0.26, 0.9],
-        [3,   'sine',     0.10, 0.5],
-        [4,   'sine',     0.04, 0.3],
+        [1, 'triangle', 0.52, 1.8],
+        [2, 'sine',     0.26, 0.9],
+        [3, 'sine',     0.10, 0.5],
+        [4, 'sine',     0.04, 0.3],
       ].forEach(([m, type, vol, dur]) => {
         const osc = ac.createOscillator();
         const g   = ac.createGain();
@@ -175,90 +204,66 @@
       });
     }
 
-    /* ── SVG assets ─────────────────────────────────────────────────── */
-    let svgTemplates = [];
-    const svgCache  = {}; // `${keyIdx}_${svgIdx}` → data-URL
-
-    async function loadSVGs() {
-      svgTemplates = await Promise.all(
-        Array.from({ length: 8 }, (_, i) =>
-          fetch(`./Asset/${i + 1}.svg`).then(r => r.text())
-        )
-      );
-    }
-
-    function coloredSvgUrl(keyIdx, svgIdx) {
-      const k = `${keyIdx}_${svgIdx}`;
-      if (!svgCache[k]) {
-        const color = KEY_COLORS[keyIdx];
-        const svg = svgTemplates[svgIdx]
-          .replace(/fill="#686868"/g,            `fill="${color}"`)
-          .replace(/fill:#686868/g,              `fill:${color}`)
-          .replace(/fill:color\([^)]+\)/g,       `fill:${color}`);
-        svgCache[k] = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
-      }
-      return svgCache[k];
-    }
-
     /* ── Particle system ────────────────────────────────────────────── */
-    const MAX_ROWS     = 40;   // cap DOM size (oldest rows are already clipped)
-    const HOLD_MS      = 180;  // ms between row additions
+    const MAX_CELLS = 40; // per sub-column (clipped at top anyway)
 
-    const particleCols = Array.from({ length: 7 }, (_, i) =>
-      document.getElementById(`pcol-${i}`)
+    /* Collect DOM references: 7 key containers, each with 7 sub-cols */
+    const particleKeys = Array.from({ length: 7 }, (_, i) =>
+      document.getElementById(`pkey-${i}`)
     );
 
-    const holdState = Array.from({ length: 7 }, () => ({
-      timer:     null,
+    const holdState = particleKeys.map(pk => ({
+      timers:    new Array(7).fill(null),
       fadeTimer: null,
+      subCols:   [...pk.querySelectorAll('.sub-col')],
     }));
 
-    function createRow(ki) {
-      const row = document.createElement('div');
-      row.className = 'particle-row';
-      for (let c = 0; c < 7; c++) {
-        const cell = document.createElement('div');
-        cell.className = 'particle-cell';
-        const img = document.createElement('img');
-        img.src       = coloredSvgUrl(ki, Math.floor(Math.random() * 8));
-        img.draggable = false;
-        cell.appendChild(img);
-        row.appendChild(cell);
-      }
-      return row;
-    }
-
-    function addRow(ki) {
-      const col = particleCols[ki];
-      /* prepend → newest row becomes first DOM child → bottom of column-reverse stack */
-      col.prepend(createRow(ki));
-      /* trim oldest (visual top, already overflow-hidden) rows */
-      if (col.children.length > MAX_ROWS) col.lastChild.remove();
+    function createCell(ki) {
+      const cell = document.createElement('div');
+      cell.className = 'particle-cell';
+      cell.innerHTML  = SVG_COLORED[ki][Math.floor(Math.random() * 8)];
+      return cell;
     }
 
     function startHold(ki) {
       const s = holdState[ki];
       clearTimeout(s.fadeTimer);
-      particleCols[ki].classList.remove('fading');
-      addRow(ki);                                         // immediate first row
-      s.timer = setInterval(() => addRow(ki), HOLD_MS);  // rhythmic growth
+      particleKeys[ki].classList.remove('fading');
+
+      s.subCols.forEach((col, ci) => {
+        /* Each sub-column gets its own random growth interval (100–400 ms)
+           and a random initial delay to stagger the start (0–250 ms).
+           This creates independently-paced columns → varied heights. */
+        const interval    = 100 + Math.random() * 300;
+        const startDelay  = Math.random() * 250;
+
+        const tick = () => {
+          col.prepend(createCell(ki));
+          if (col.children.length > MAX_CELLS) col.lastChild.remove();
+          /* slight jitter keeps the rhythm feeling organic */
+          s.timers[ci] = setTimeout(tick, interval + (Math.random() - 0.5) * 60);
+        };
+
+        s.timers[ci] = setTimeout(tick, startDelay);
+      });
     }
 
     function endHold(ki) {
       const s = holdState[ki];
-      clearInterval(s.timer);
-      s.timer = null;
-      const col = particleCols[ki];
-      col.classList.add('fading');
+      s.timers.forEach(t => clearTimeout(t));
+      s.timers.fill(null);
+
+      const container = particleKeys[ki];
+      container.classList.add('fading');
       s.fadeTimer = setTimeout(() => {
-        col.innerHTML = '';
-        col.classList.remove('fading');
+        s.subCols.forEach(col => (col.innerHTML = ''));
+        container.classList.remove('fading');
       }, 450);
     }
 
     /* ── Key press state ────────────────────────────────────────────── */
-    const cnt   = new Array(7).fill(0); // fingers-per-key count
-    const fkMap = {};                   // fingerID → keyIdx
+    const cnt   = new Array(7).fill(0);
+    const fkMap = {};
 
     const pressKey = ki => {
       if (cnt[ki]++ === 0) {
@@ -315,7 +320,6 @@
           const sx = (1 - lm.x) * W;
           const sy = lm.y * H;
 
-          /* draw fingertip dot */
           c2d.beginPath();
           c2d.arc(sx, sy, 12, 0, Math.PI * 2);
           c2d.fillStyle   = 'rgba(255, 255, 255, 0.4)';
@@ -324,7 +328,6 @@
           c2d.lineWidth   = 2;
           c2d.stroke();
 
-          /* collision detection (30px hitbox padding) */
           const PAD = 30;
           let nk = -1;
           for (let k = 0; k < rects.length; k++) {
@@ -345,7 +348,6 @@
         });
       });
 
-      /* clean up fingers that left the frame */
       for (const id of Object.keys(fkMap)) {
         if (!seenIds.has(id)) {
           releaseKey(fkMap[id]);
@@ -357,8 +359,6 @@
     /* ── Initialise ─────────────────────────────────────────────────── */
     async function init() {
       status.textContent = 'MediaPipe 초기화 중…';
-
-      await loadSVGs();
 
       const fs = await FilesetResolver.forVisionTasks(
         "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm"
